@@ -1,0 +1,120 @@
+export type ServerConfig = {
+    host: string
+    port: number
+    protocol: 'http' | 'https'
+    session: string
+}
+
+export type SharedState = {
+    page: number | null
+    file: string | null
+}
+
+export type StateUpdate = {
+    state: SharedState
+    refreshFiles: boolean
+}
+
+export type ActionRequest = {
+    url: URL
+    method: 'GET' | 'DELETE' | 'POST'
+}
+
+export function getActionRequest(
+    config: ServerConfig,
+    action: 'next_page' | 'previous_page' | 'go_to_page' | 'load_pdf' | 'delete_pdf' | 'refresh_files' | 'upload_pdf',
+    options: { page?: number; file?: string } = {},
+): ActionRequest {
+    switch (action) {
+        case 'next_page':
+            return { url: getApiUrl(config, '/next'), method: 'GET' }
+        case 'previous_page':
+            return { url: getApiUrl(config, '/prev'), method: 'GET' }
+        case 'go_to_page':
+            if (!isPositiveInteger(options.page)) throw new Error('Page must be a positive integer')
+            return { url: getApiUrl(config, `/page/${options.page}`), method: 'GET' }
+        case 'load_pdf':
+            if (!options.file) throw new Error('PDF filename is required')
+            return { url: getFileApiUrl(config, 'load', options.file), method: 'GET' }
+        case 'delete_pdf':
+            if (!options.file) throw new Error('PDF filename is required')
+            return { url: getFileApiUrl(config, 'delete', options.file), method: 'DELETE' }
+        case 'refresh_files':
+            return { url: getApiUrl(config, '/files'), method: 'GET' }
+        case 'upload_pdf':
+            return { url: getApiUrl(config, '/upload'), method: 'POST' }
+    }
+}
+
+export function getBaseUrl(config: ServerConfig): URL {
+    const host = config.host.trim()
+    if (!host || !Number.isInteger(config.port) || config.port < 1 || config.port > 65535) {
+        throw new Error('Enter a valid server host and port')
+    }
+
+    const formattedHost = host.includes(':') && !host.startsWith('[') ? `[${host}]` : host
+    return new URL(`${config.protocol}://${formattedHost}:${config.port}`)
+}
+
+export function getWebSocketUrl(config: ServerConfig): URL {
+    const url = getBaseUrl(config)
+    url.protocol = config.protocol === 'https' ? 'wss:' : 'ws:'
+    url.searchParams.set('session', config.session || 'default')
+    return url
+}
+
+export function getApiUrl(config: ServerConfig, path: string): URL {
+    const url = new URL(path, getBaseUrl(config))
+    url.searchParams.set('session', config.session || 'default')
+    return url
+}
+
+export function getFileApiUrl(config: ServerConfig, action: 'load' | 'delete', file: string): URL {
+    return getApiUrl(config, `/${action}/${encodeURIComponent(file)}`)
+}
+
+export function isPositiveInteger(value: unknown): value is number {
+    return typeof value === 'number' && Number.isInteger(value) && value > 0
+}
+
+export function reduceWebSocketMessage(state: SharedState, message: unknown): StateUpdate {
+    if (typeof message !== 'object' || message === null || !('action' in message)) {
+        return { state, refreshFiles: false }
+    }
+
+    const event = message as Record<string, unknown>
+    const nextState = { ...state }
+    let refreshFiles = false
+
+    switch (event.action) {
+        case 'init': {
+            const shared = event.state
+            if (typeof shared === 'object' && shared !== null) {
+                const initial = shared as Record<string, unknown>
+                nextState.page = isPositiveInteger(initial.page) ? initial.page : null
+                nextState.file = typeof initial.file === 'string' ? initial.file : null
+            }
+            refreshFiles = true
+            break
+        }
+        case 'load':
+            if (typeof event.file === 'string') nextState.file = event.file
+            if (isPositiveInteger(event.page)) nextState.page = event.page
+            refreshFiles = true
+            break
+        case 'next':
+        case 'prev':
+        case 'page':
+            if (isPositiveInteger(event.page)) nextState.page = event.page
+            break
+        case 'file_deleted':
+            if (typeof event.file === 'string' && event.file === nextState.file) nextState.file = null
+            refreshFiles = true
+            break
+        case 'reload_file':
+            refreshFiles = true
+            break
+    }
+
+    return { state: nextState, refreshFiles }
+}
