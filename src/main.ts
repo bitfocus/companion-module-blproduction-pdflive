@@ -12,6 +12,7 @@ import {
     getApiUrl,
     getActionRequest,
     getWebSocketUrl,
+    canAdvancePage,
     isPositiveInteger,
     reduceWebSocketMessage,
     type SharedState,
@@ -34,7 +35,7 @@ export type ModuleSchema = {
 
 export class ModuleInstance extends InstanceBase<ModuleSchema> {
     private config!: ModuleConfig
-    private state: SharedState = { page: null, file: null }
+    private state: SharedState = { page: null, file: null, maxPage: null }
     private currentSession = 'default'
     private currentSessionName = 'default'
     private files: string[] = []
@@ -63,7 +64,7 @@ export class ModuleInstance extends InstanceBase<ModuleSchema> {
         this.config = config
         this.currentSession = config.session?.trim() || 'default'
         this.currentSessionName = this.currentSession
-        this.state = { page: null, file: null }
+        this.state = { page: null, file: null, maxPage: null }
         this.destroyed = false
         this.startConnection()
     }
@@ -131,7 +132,7 @@ export class ModuleInstance extends InstanceBase<ModuleSchema> {
             this.stopConnection()
             this.currentSession = session.id
             this.currentSessionName = session.name
-            this.state = { page: null, file: null }
+            this.state = { page: null, file: null, maxPage: null }
             this.updateVariables()
             this.startConnection()
         } catch (error) {
@@ -140,6 +141,10 @@ export class ModuleInstance extends InstanceBase<ModuleSchema> {
     }
 
     async sendApiRequest(action: 'next_page' | 'previous_page' | 'go_to_page', page?: number): Promise<void> {
+        if (action === 'next_page' && !canAdvancePage(this.state.page, this.state.maxPage)) {
+            return
+        }
+
         try {
             const request = getActionRequest(this.getRuntimeConfig(), action, { page })
             const response = await this.fetchWithLifecycle(request.url, { method: request.method })
@@ -229,7 +234,22 @@ export class ModuleInstance extends InstanceBase<ModuleSchema> {
             socket.onmessage = (event) => {
                 if (generation !== this.generation || typeof event.data !== 'string') return
                 try {
-                    const update = reduceWebSocketMessage(this.state, JSON.parse(event.data) as unknown)
+                    const message = JSON.parse(event.data) as unknown
+                    if (typeof message === 'object' && message !== null) {
+                        const payload = message as Record<string, unknown>
+                        if (payload.action === 'init') {
+                            if (typeof payload.sessionId === 'string') this.currentSession = payload.sessionId
+                            if (typeof payload.sessionName === 'string') this.currentSessionName = payload.sessionName
+                        } else if (payload.action === 'session_renamed' && payload.sessionId === this.currentSession) {
+                            if (typeof payload.name === 'string') this.currentSessionName = payload.name
+                        } else if (payload.action === 'session_deleted' && payload.sessionId === this.currentSession) {
+                            this.currentSession = typeof payload.fallbackSessionId === 'string' ? payload.fallbackSessionId : 'default'
+                            this.currentSessionName = typeof payload.fallbackSessionName === 'string' ? payload.fallbackSessionName : 'Default'
+                            this.state = { page: null, file: null, maxPage: null }
+                        }
+                    }
+
+                    const update = reduceWebSocketMessage(this.state, message)
                     this.state = update.state
                     this.updateVariables()
                     this.checkFeedbacks('current_page', 'current_pdf')

@@ -8,6 +8,7 @@ export type ServerConfig = {
 export type SharedState = {
     page: number | null
     file: string | null
+    maxPage: number | null
 }
 
 export type StateUpdate = {
@@ -77,6 +78,10 @@ export function isPositiveInteger(value: unknown): value is number {
     return typeof value === 'number' && Number.isInteger(value) && value > 0
 }
 
+export function canAdvancePage(page: number | null, maxPage: number | null): boolean {
+    return maxPage === null || page === null || page < maxPage
+}
+
 export function reduceWebSocketMessage(state: SharedState, message: unknown): StateUpdate {
     if (typeof message !== 'object' || message === null || !('action' in message)) {
         return { state, refreshFiles: false }
@@ -93,6 +98,7 @@ export function reduceWebSocketMessage(state: SharedState, message: unknown): St
                 const initial = shared as Record<string, unknown>
                 nextState.page = isPositiveInteger(initial.page) ? initial.page : null
                 nextState.file = typeof initial.file === 'string' ? initial.file : null
+                nextState.maxPage = isPositiveInteger(initial.maxPage) ? initial.maxPage : null
             }
             refreshFiles = true
             break
@@ -100,7 +106,12 @@ export function reduceWebSocketMessage(state: SharedState, message: unknown): St
         case 'load':
             if (typeof event.file === 'string') nextState.file = event.file
             if (isPositiveInteger(event.page)) nextState.page = event.page
+            nextState.maxPage = null
             refreshFiles = true
+            break
+        case 'page_count':
+            if (isPositiveInteger(event.maxPage)) nextState.maxPage = event.maxPage
+            if (isPositiveInteger(event.page)) nextState.page = event.page
             break
         case 'next':
         case 'prev':
@@ -108,7 +119,10 @@ export function reduceWebSocketMessage(state: SharedState, message: unknown): St
             if (isPositiveInteger(event.page)) nextState.page = event.page
             break
         case 'file_deleted':
-            if (typeof event.file === 'string' && event.file === nextState.file) nextState.file = null
+            if (typeof event.file === 'string' && event.file === nextState.file) {
+                nextState.file = null
+                nextState.maxPage = null
+            }
             refreshFiles = true
             break
         case 'reload_file':

@@ -5,6 +5,7 @@ import {
     getActionRequest,
     getFileApiUrl,
     getWebSocketUrl,
+    canAdvancePage,
     isPositiveInteger,
     reduceWebSocketMessage,
 } from '../dist/protocol.js'
@@ -48,14 +49,21 @@ test('accepts only positive integer page numbers', () => {
     assert.equal(isPositiveInteger('3'), false)
 })
 
+test('blocks next page at the known PDF maximum', () => {
+    assert.equal(canAdvancePage(4, 5), true)
+    assert.equal(canAdvancePage(5, 5), false)
+    assert.equal(canAdvancePage(null, 5), true)
+    assert.equal(canAdvancePage(100, null), true)
+})
+
 test('uses init and subsequent WebSocket events for shared state', () => {
-    let state = { page: null, file: null }
+    let state = { page: null, file: null, maxPage: null }
     let update = reduceWebSocketMessage(state, {
         action: 'init',
-        state: { page: 4, file: 'score.pdf' },
+        state: { page: 4, file: 'score.pdf', maxPage: 40 },
     })
     state = update.state
-    assert.deepEqual(state, { page: 4, file: 'score.pdf' })
+    assert.deepEqual(state, { page: 4, file: 'score.pdf', maxPage: 40 })
     assert.equal(update.refreshFiles, true)
 
     for (const action of ['next', 'prev', 'page']) {
@@ -66,7 +74,11 @@ test('uses init and subsequent WebSocket events for shared state', () => {
 
     update = reduceWebSocketMessage(state, { action: 'load', file: 'new.pdf', page: 1 })
     state = update.state
-    assert.deepEqual(state, { page: 1, file: 'new.pdf' })
+    assert.deepEqual(state, { page: 1, file: 'new.pdf', maxPage: null })
+
+    update = reduceWebSocketMessage(state, { action: 'page_count', maxPage: 12, page: 1 })
+    state = update.state
+    assert.deepEqual(state, { page: 1, file: 'new.pdf', maxPage: 12 })
 
     update = reduceWebSocketMessage(state, { action: 'reload_file', file: 'new.pdf' })
     assert.equal(update.refreshFiles, true)
@@ -74,5 +86,6 @@ test('uses init and subsequent WebSocket events for shared state', () => {
 
     update = reduceWebSocketMessage(state, { action: 'file_deleted', file: 'new.pdf' })
     assert.equal(update.state.file, null)
+    assert.equal(update.state.maxPage, null)
     assert.equal(update.refreshFiles, true)
 })
