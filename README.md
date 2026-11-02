@@ -25,7 +25,9 @@ Set the server host and port. Defaults are `localhost` and `3000`. Choose HTTP
 or HTTPS to match the server endpoint; the module uses the corresponding `ws:`
 or `wss:` root WebSocket URL. Set the initial session name to `default` or the
 exact name shown in the viewer. HTTPS requires a server or proxy configured for
-TLS.
+TLS. If an admin PIN is set in the PDF Live desktop app, enter it as **Admin PIN**;
+it is only needed for uploading and deleting PDFs and is kept in Companion's
+secrets store.
 
 ## Actions
 
@@ -33,7 +35,8 @@ TLS.
 - Go to page, with positive-integer validation
 - Load PDF and Delete PDF, using dropdowns populated from `/files`
 - Refresh PDF list, which fetches `/files` and refreshes the load/delete choices
-- Upload PDF, using a local path on the machine running Companion
+- Upload PDF, using a local path on the machine running Companion; turn on
+  **Replace existing PDF** to overwrite a PDF of the same name
 - Change session, using a session name or a Companion variable
 
 The upload path is read by Companion itself. A path on the operator's computer
@@ -43,13 +46,15 @@ machine. Uploads are sent as multipart form data in the `pdf` field.
 ## Feedbacks and Variables
 
 Feedbacks indicate whether the WebSocket is connected, whether the current PDF
-matches a configured filename, and whether the current page matches a
-configured page number.
+matches a configured filename, whether the current page matches a configured
+page number, and whether the first or last page is shown (to dim the previous or
+next button).
 
-Variables are `connection_state`, `current_page`, `current_pdf`, and
-`current_session`. The module uses WebSocket messages as the source of truth and
-does not infer or expose a page count.
+Variables are `connection_state`, `current_page`, `page_count`, `page_position`
+(e.g. `3 / 12`), `current_pdf`, `current_title` (the file name without `.pdf`)
+and `current_session`. The module uses WebSocket messages as the source of
+truth; the page count is known once a viewer has opened the PDF.
 
-The preset library includes display-only buttons for the live current page,
-currently loaded PDF, and active session, alongside navigation and session
-change controls.
+The preset library includes display-only buttons for the live page position,
+currently loaded PDF, and active session, alongside navigation buttons that dim
+on the first and last page and session change controls.

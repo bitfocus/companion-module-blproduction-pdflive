@@ -8,7 +8,7 @@ export type ActionsSchema = {
     load_pdf: { options: { file: string } }
     delete_pdf: { options: { file: string } }
     refresh_files: { options: Record<string, never> }
-    upload_pdf: { options: { file_path: string } }
+    upload_pdf: { options: { file_path: string; replace: boolean } }
     set_session: { options: { session: string } }
 }
 
@@ -93,8 +93,15 @@ export function updateActions(self: ModuleInstance): void {
                     useVariables: false,
                     description: 'This path must be accessible to the machine running Companion.',
                 },
+                {
+                    id: 'replace',
+                    type: 'checkbox',
+                    label: 'Replace existing PDF',
+                    default: false,
+                    description: 'Otherwise the upload fails when PDF Live already has a PDF with this name.',
+                },
             ],
-            callback: async (event) => self.uploadPdf(event.options.file_path),
+            callback: async (event) => self.uploadPdf(event.options.file_path, event.options.replace),
         },
         set_session: {
             name: 'Change session',

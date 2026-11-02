@@ -7,6 +7,10 @@ export type ModuleConfig = {
     session: string
 }
 
+export type ModuleSecrets = {
+    adminPin?: string
+}
+
 export function getConfigFields(): SomeCompanionConfigField[] {
     return [
         {
@@ -43,6 +47,14 @@ export function getConfigFields(): SomeCompanionConfigField[] {
             width: 6,
             default: 'default',
             description: 'Used on startup. The active session can also be changed with an action.',
+        },
+        {
+            type: 'secret-text',
+            id: 'adminPin',
+            label: 'Admin PIN',
+            width: 6,
+            default: '',
+            description: 'Only needed for uploading and deleting PDFs when an admin PIN is set in PDF Live.',
         },
     ]
 }

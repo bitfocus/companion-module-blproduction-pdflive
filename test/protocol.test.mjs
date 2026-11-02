@@ -6,6 +6,11 @@ import {
     getFileApiUrl,
     getWebSocketUrl,
     canAdvancePage,
+    describeErrorResponse,
+    formatPagePosition,
+    getRequestHeaders,
+    isFirstPage,
+    isLastPage,
     isPositiveInteger,
     reduceWebSocketMessage,
 } from '../dist/protocol.js'
@@ -88,4 +93,33 @@ test('uses init and subsequent WebSocket events for shared state', () => {
     assert.equal(update.state.file, null)
     assert.equal(update.state.maxPage, null)
     assert.equal(update.refreshFiles, true)
+})
+test('sends the admin PIN only when one is configured', () => {
+    assert.deepEqual(getRequestHeaders(config), {})
+    assert.deepEqual(getRequestHeaders({ ...config, adminPin: '  ' }), {})
+    assert.deepEqual(getRequestHeaders({ ...config, adminPin: ' 2468 ' }), { 'X-PDF-Live-Pin': '2468' })
+})
+
+test('asks the server to replace an upload only when wanted', () => {
+    assert.equal(getActionRequest(config, 'upload_pdf').url.searchParams.get('overwrite'), null)
+    assert.equal(getActionRequest(config, 'upload_pdf', { replace: true }).url.searchParams.get('overwrite'), '1')
+})
+
+test('explains PIN and replace errors from PDF Live', () => {
+    assert.match(describeErrorResponse(401, '{"error":"pin_required"}'), /admin PIN/)
+    assert.match(describeErrorResponse(401, '{"error":"pin_invalid"}'), /wrong/)
+    assert.match(describeErrorResponse(429, '{"error":"pin_locked","retryAfter":20}'), /locked/)
+    assert.match(describeErrorResponse(409, '{"error":"file_exists","file":"a.pdf"}'), /Replace existing PDF/)
+    assert.equal(describeErrorResponse(500, 'boom'), 'HTTP 500: boom')
+})
+
+test('formats the page position and knows the first and last page', () => {
+    assert.equal(formatPagePosition({ page: null, file: null, maxPage: null }), '')
+    assert.equal(formatPagePosition({ page: 3, file: 'a.pdf', maxPage: null }), '3')
+    assert.equal(formatPagePosition({ page: 3, file: 'a.pdf', maxPage: 12 }), '3 / 12')
+    assert.equal(isFirstPage({ page: 1, file: 'a.pdf', maxPage: 12 }), true)
+    assert.equal(isFirstPage({ page: 1, file: null, maxPage: null }), false)
+    assert.equal(isLastPage({ page: 12, file: 'a.pdf', maxPage: 12 }), true)
+    assert.equal(isLastPage({ page: 11, file: 'a.pdf', maxPage: 12 }), false)
+    assert.equal(isLastPage({ page: 3, file: 'a.pdf', maxPage: null }), false)
 })

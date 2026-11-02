@@ -16,7 +16,7 @@ export function updatePresets(self: ModuleInstance): void {
             id: 'current_state',
             name: 'Current state',
             definitions: [
-                { id: 'current_page', name: 'Current page', description: 'Display the shared current page', type: 'simple', presets: ['current_page'] },
+                { id: 'current_page', name: 'Current page', description: 'Display the shared current page and page count', type: 'simple', presets: ['current_page'] },
                 { id: 'current_pdf', name: 'Current PDF', description: 'Display the currently loaded PDF', type: 'simple', presets: ['current_pdf'] },
             ],
         },
@@ -35,14 +35,14 @@ export function updatePresets(self: ModuleInstance): void {
             name: 'Previous page',
             style: { text: 'Page\n◀', size: 'auto', color: 0xffffff, bgcolor: 0x315b70, show_topbar: false },
             steps: [{ down: [{ actionId: 'previous_page', options: {} }], up: [] }],
-            feedbacks: [],
+            feedbacks: [{ feedbackId: 'first_page', options: {}, style: { bgcolor: 0x3a3a3a, color: 0x8a8a8a } }],
         },
         next: {
             type: 'simple',
             name: 'Next page',
             style: { text: 'Page\n▶', size: 'auto', color: 0xffffff, bgcolor: 0x315b70, show_topbar: false },
             steps: [{ down: [{ actionId: 'next_page', options: {} }], up: [] }],
-            feedbacks: [],
+            feedbacks: [{ feedbackId: 'last_page', options: {}, style: { bgcolor: 0x3a3a3a, color: 0x8a8a8a } }],
         },
         first: {
             type: 'simple',
@@ -54,14 +54,14 @@ export function updatePresets(self: ModuleInstance): void {
         current_page: {
             type: 'simple',
             name: 'Current page',
-            style: { text: 'Page\n$(pdflive:current_page)', size: 'auto', color: 0xffffff, bgcolor: 0x34495e, show_topbar: false },
+            style: { text: 'Page\n$(pdflive:page_position)', size: 'auto', color: 0xffffff, bgcolor: 0x34495e, show_topbar: false },
             steps: [{ down: [], up: [] }],
             feedbacks: [],
         },
         current_pdf: {
             type: 'simple',
             name: 'Current PDF',
-            style: { text: 'PDF\n$(pdflive:current_pdf)', size: 'auto', color: 0xffffff, bgcolor: 0x34495e, show_topbar: false },
+            style: { text: '$(pdflive:current_title)', size: 'auto', color: 0xffffff, bgcolor: 0x34495e, show_topbar: false },
             steps: [{ down: [], up: [] }],
             feedbacks: [],
         },

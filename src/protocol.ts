@@ -3,6 +3,7 @@ export type ServerConfig = {
     port: number
     protocol: 'http' | 'https'
     session: string
+    adminPin?: string
 }
 
 export type SharedState = {
@@ -24,7 +25,7 @@ export type ActionRequest = {
 export function getActionRequest(
     config: ServerConfig,
     action: 'next_page' | 'previous_page' | 'go_to_page' | 'load_pdf' | 'delete_pdf' | 'refresh_files' | 'upload_pdf',
-    options: { page?: number; file?: string } = {},
+    options: { page?: number; file?: string; replace?: boolean } = {},
 ): ActionRequest {
     switch (action) {
         case 'next_page':
@@ -42,9 +43,52 @@ export function getActionRequest(
             return { url: getFileApiUrl(config, 'delete', options.file), method: 'DELETE' }
         case 'refresh_files':
             return { url: getApiUrl(config, '/files'), method: 'GET' }
-        case 'upload_pdf':
-            return { url: getApiUrl(config, '/upload'), method: 'POST' }
+        case 'upload_pdf': {
+            const url = getApiUrl(config, '/upload')
+            // Without this the server refuses to replace a PDF of the same name
+            if (options.replace) url.searchParams.set('overwrite', '1')
+            return { url, method: 'POST' }
+        }
     }
+}
+
+// The admin PIN header, needed by uploads and deletes once a PIN is set in PDF Live
+export function getRequestHeaders(config: ServerConfig): Record<string, string> {
+    const pin = config.adminPin?.trim()
+    return pin ? { 'X-PDF-Live-Pin': pin } : {}
+}
+
+// Explains PDF Live error responses that need a change in the module configuration
+export function describeErrorResponse(status: number, body: string): string {
+    let error = ''
+    try {
+        const parsed: unknown = JSON.parse(body)
+        if (typeof parsed === 'object' && parsed !== null && typeof (parsed as Record<string, unknown>).error === 'string') {
+            error = (parsed as Record<string, string>).error
+        }
+    } catch {
+        // Not JSON, fall back to the raw text
+    }
+    if (error === 'pin_required') return 'PDF Live needs the admin PIN; enter it in the module configuration'
+    if (error === 'pin_invalid') return 'The admin PIN in the module configuration is wrong'
+    if (error === 'pin_locked') return 'Too many wrong admin PINs; PDF Live is locked for a moment'
+    if (error === 'file_exists') return 'A PDF with this name exists; turn on "Replace existing PDF" in the action'
+    const detail = body.slice(0, 300)
+    return `HTTP ${status}${detail ? `: ${detail}` : ''}`
+}
+
+// "3 / 12", or just the page while the page count is not known yet
+export function formatPagePosition(state: SharedState): string {
+    if (state.page === null) return ''
+    return state.maxPage === null ? String(state.page) : `${state.page} / ${state.maxPage}`
+}
+
+export function isFirstPage(state: SharedState): boolean {
+    return state.file !== null && state.page === 1
+}
+
+export function isLastPage(state: SharedState): boolean {
+    return state.file !== null && state.page !== null && state.maxPage !== null && state.page >= state.maxPage
 }
 
 export function getBaseUrl(config: ServerConfig): URL {

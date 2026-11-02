@@ -4,6 +4,8 @@ export type FeedbacksSchema = {
     connection: { type: 'boolean'; options: Record<string, never> }
     current_pdf: { type: 'boolean'; options: { file: string } }
     current_page: { type: 'boolean'; options: { page: number } }
+    first_page: { type: 'boolean'; options: Record<string, never> }
+    last_page: { type: 'boolean'; options: Record<string, never> }
 }
 
 export function updateFeedbacks(self: ModuleInstance): void {
@@ -45,6 +47,22 @@ export function updateFeedbacks(self: ModuleInstance): void {
                 },
             ],
             callback: (feedback) => self.getCurrentPage() === feedback.options.page,
+        },
+        first_page: {
+            type: 'boolean',
+            name: 'On the first page',
+            description: 'For example to dim a "previous page" button',
+            defaultStyle: { bgcolor: 0x3a3a3a, color: 0x8a8a8a },
+            options: [],
+            callback: () => self.isOnFirstPage(),
+        },
+        last_page: {
+            type: 'boolean',
+            name: 'On the last page',
+            description: 'For example to dim a "next page" button',
+            defaultStyle: { bgcolor: 0x3a3a3a, color: 0x8a8a8a },
+            options: [],
+            callback: () => self.isOnLastPage(),
         },
     })
 }

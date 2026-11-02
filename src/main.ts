@@ -6,13 +6,18 @@ import {
     type SomeCompanionConfigField,
 } from '@companion-module/base'
 import { updateActions, type ActionsSchema } from './actions.js'
-import { getConfigFields, type ModuleConfig } from './config.js'
+import { getConfigFields, type ModuleConfig, type ModuleSecrets } from './config.js'
 import { updateFeedbacks, type FeedbacksSchema } from './feedbacks.js'
 import {
     getApiUrl,
     getActionRequest,
+    getRequestHeaders,
     getWebSocketUrl,
     canAdvancePage,
+    describeErrorResponse,
+    formatPagePosition,
+    isFirstPage,
+    isLastPage,
     isPositiveInteger,
     reduceWebSocketMessage,
     type SharedState,
@@ -22,7 +27,7 @@ import { updateVariableDefinitions } from './variables.js'
 
 export type ModuleSchema = {
     config: ModuleConfig
-    secrets: undefined
+    secrets: ModuleSecrets
     actions: ActionsSchema
     feedbacks: FeedbacksSchema
     variables: {
@@ -30,11 +35,15 @@ export type ModuleSchema = {
         current_page: number | string
         current_pdf: string
         current_session: string
+        page_count: number | string
+        page_position: string
+        current_title: string
     }
 }
 
 export class ModuleInstance extends InstanceBase<ModuleSchema> {
     private config!: ModuleConfig
+    private secrets: ModuleSecrets = {}
     private state: SharedState = { page: null, file: null, maxPage: null }
     private currentSession = 'default'
     private currentSessionName = 'default'
@@ -46,8 +55,9 @@ export class ModuleInstance extends InstanceBase<ModuleSchema> {
     private connected = false
     private destroyed = false
 
-    async init(config: ModuleConfig): Promise<void> {
+    async init(config: ModuleConfig, _isFirstInit: boolean, secrets: ModuleSecrets): Promise<void> {
         this.config = config
+        this.secrets = secrets ?? {}
         this.currentSession = config.session?.trim() || 'default'
         this.currentSessionName = this.currentSession
         this.destroyed = false
@@ -59,9 +69,10 @@ export class ModuleInstance extends InstanceBase<ModuleSchema> {
         this.startConnection()
     }
 
-    async configUpdated(config: ModuleConfig): Promise<void> {
+    async configUpdated(config: ModuleConfig, secrets: ModuleSecrets): Promise<void> {
         this.stopConnection()
         this.config = config
+        this.secrets = secrets ?? {}
         this.currentSession = config.session?.trim() || 'default'
         this.currentSessionName = this.currentSession
         this.state = { page: null, file: null, maxPage: null }
@@ -102,6 +113,14 @@ export class ModuleInstance extends InstanceBase<ModuleSchema> {
 
     getCurrentSession(): string {
         return this.currentSessionName
+    }
+
+    isOnFirstPage(): boolean {
+        return isFirstPage(this.state)
+    }
+
+    isOnLastPage(): boolean {
+        return isLastPage(this.state)
     }
 
     async changeSession(sessionName: string): Promise<void> {
@@ -148,10 +167,7 @@ export class ModuleInstance extends InstanceBase<ModuleSchema> {
         try {
             const request = getActionRequest(this.getRuntimeConfig(), action, { page })
             const response = await this.fetchWithLifecycle(request.url, { method: request.method })
-            if (!response.ok) {
-                const detail = (await response.text()).slice(0, 300)
-                throw new Error(`HTTP ${response.status}${detail ? `: ${detail}` : ''}`)
-            }
+            if (!response.ok) throw new Error(describeErrorResponse(response.status, await response.text()))
         } catch (error) {
             this.log('error', `PDF Live request failed: ${errorMessage(error)}`)
         }
@@ -159,12 +175,10 @@ export class ModuleInstance extends InstanceBase<ModuleSchema> {
 
     async sendFileRequest(action: 'load' | 'delete', file: string): Promise<void> {
         try {
-            const request = getActionRequest(this.getRuntimeConfig(), action === 'load' ? 'load_pdf' : 'delete_pdf', { file })
-            const response = await this.fetchWithLifecycle(request.url, { method: request.method })
-            if (!response.ok) {
-                const detail = (await response.text()).slice(0, 300)
-                throw new Error(`HTTP ${response.status}${detail ? `: ${detail}` : ''}`)
-            }
+            const config = this.getRuntimeConfig()
+            const request = getActionRequest(config, action === 'load' ? 'load_pdf' : 'delete_pdf', { file })
+            const response = await this.fetchWithLifecycle(request.url, { method: request.method, headers: getRequestHeaders(config) })
+            if (!response.ok) throw new Error(describeErrorResponse(response.status, await response.text()))
             if (action === 'delete') await this.refreshFiles()
         } catch (error) {
             this.log('error', `PDF Live ${action} request failed: ${errorMessage(error)}`)
@@ -187,7 +201,7 @@ export class ModuleInstance extends InstanceBase<ModuleSchema> {
         }
     }
 
-    async uploadPdf(filePath: string): Promise<void> {
+    async uploadPdf(filePath: string, replace = false): Promise<void> {
         try {
             const localPath = filePath.trim()
             if (!localPath || path.extname(localPath).toLowerCase() !== '.pdf') {
@@ -196,15 +210,14 @@ export class ModuleInstance extends InstanceBase<ModuleSchema> {
             const file = await openAsBlob(localPath, { type: 'application/pdf' })
             const form = new FormData()
             form.append('pdf', file, path.basename(localPath))
-            const request = getActionRequest(this.getRuntimeConfig(), 'upload_pdf')
+            const config = this.getRuntimeConfig()
+            const request = getActionRequest(config, 'upload_pdf', { replace })
             const response = await this.fetchWithLifecycle(request.url, {
                 method: request.method,
+                headers: getRequestHeaders(config),
                 body: form,
             })
-            if (!response.ok) {
-                const detail = (await response.text()).slice(0, 300)
-                throw new Error(`HTTP ${response.status}${detail ? `: ${detail}` : ''}`)
-            }
+            if (!response.ok) throw new Error(describeErrorResponse(response.status, await response.text()))
             await this.refreshFiles()
         } catch (error) {
             this.log('error', `PDF upload failed: ${errorMessage(error)}`)
@@ -252,7 +265,7 @@ export class ModuleInstance extends InstanceBase<ModuleSchema> {
                     const update = reduceWebSocketMessage(this.state, message)
                     this.state = update.state
                     this.updateVariables()
-                    this.checkFeedbacks('current_page', 'current_pdf')
+                    this.checkFeedbacks('current_page', 'current_pdf', 'first_page', 'last_page')
                     if (update.refreshFiles) void this.refreshFiles()
                 } catch (error) {
                     this.log('warn', `Invalid PDF Live WebSocket message: ${errorMessage(error)}`)
@@ -323,11 +336,14 @@ export class ModuleInstance extends InstanceBase<ModuleSchema> {
             current_page: this.state.page ?? '',
             current_pdf: this.state.file ?? '',
             current_session: this.currentSessionName,
+            page_count: this.state.maxPage ?? '',
+            page_position: formatPagePosition(this.state),
+            current_title: this.state.file?.replace(/\.pdf$/i, '') ?? '',
         })
     }
 
-    private getRuntimeConfig(): ModuleConfig {
-        return { ...this.config, session: this.currentSession }
+    private getRuntimeConfig(): ModuleConfig & { adminPin?: string } {
+        return { ...this.config, session: this.currentSession, adminPin: this.secrets.adminPin }
     }
 }
 
