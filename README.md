@@ -1,60 +1,46 @@
-# PDF Live Companion Module
+# companion-module-blproduction-pdflive
 
-An independently buildable Bitfocus Companion module for controlling a running
-PDF Live server. It uses the official `@companion-module/base` SDK and does not
-change the PDF Live server or viewer.
+Bitfocus Companion module for [PDF Live](https://gitlab.com/bl-production/pdf-live),
+a PDF viewer that keeps several iPads and browsers on the same page. See
+[HELP.md](companion/HELP.md) for what the module does and how to set it up.
 
-## Build and Test
+## Development
 
-Requirements: Node.js 22.20 or newer in the 22.x line and npm, matching the
-current Companion module template/runtime.
+Requirements: Node.js 22 (the module runs on Companion's `node22` runtime) and
+Yarn 4 through Corepack.
 
 ```sh
-npm install
-npm run build
-npm test
-npm run package
+corepack enable
+yarn install
+yarn build
+yarn test
+yarn lint
+yarn package
 ```
 
-`npm run package` creates a Companion-installable module package. For local
-development, add this module directory to Companion's developer modules path.
+- `yarn test` builds the module and runs the protocol tests in `test/` with
+  Node's test runner.
+- `yarn package` writes `blproduction-pdflive-<version>.tgz`, which can be
+  imported into Companion.
+- For local development, add the parent folder of this module to Companion's
+  developer modules path.
 
-## Configuration
+## How it talks to PDF Live
 
-Set the server host and port. Defaults are `localhost` and `3000`. Choose HTTP
-or HTTPS to match the server endpoint; the module uses the corresponding `ws:`
-or `wss:` root WebSocket URL. Set the initial session name to `default` or the
-exact name shown in the viewer. HTTPS requires a server or proxy configured for
-TLS. If an admin PIN is set in the PDF Live desktop app, enter it as **Admin PIN**;
-it is only needed for uploading and deleting PDFs and is kept in Companion's
-secrets store.
+- Commands go over HTTP: `/next`, `/prev`, `/page/:num`, `/load/:file`,
+  `/files`, `POST /upload` (multipart field `pdf`, `?overwrite=1` to replace),
+  `DELETE /delete/:file`, each with `?session=<name>`.
+- The page, PDF and page count come from PDF Live's WebSocket at the server
+  root, which is the source of truth for variables and feedbacks.
+- Upload and delete send the admin PIN in the `X-PDF-Live-Pin` header when one
+  is configured. It is stored in Companion's secrets.
 
-## Actions
+## Releasing
 
-- Next page and Previous page
-- Go to page, with positive-integer validation
-- Load PDF and Delete PDF, using dropdowns populated from `/files`
-- Refresh PDF list, which fetches `/files` and refreshes the load/delete choices
-- Upload PDF, using a local path on the machine running Companion; turn on
-  **Replace existing PDF** to overwrite a PDF of the same name
-- Change session, using a session name or a Companion variable
+Set the version in `package.json`, tag it as `vX.Y.Z`, push the tag, then submit
+the tag in the [Bitfocus Developer Portal](https://developer.bitfocus.io) under
+**My Connections → Submit Version**.
 
-The upload path is read by Companion itself. A path on the operator's computer
-or phone is not accessible unless that file is also present on the Companion
-machine. Uploads are sent as multipart form data in the `pdf` field.
+## License
 
-## Feedbacks and Variables
-
-Feedbacks indicate whether the WebSocket is connected, whether the current PDF
-matches a configured filename, whether the current page matches a configured
-page number, and whether the first or last page is shown (to dim the previous or
-next button).
-
-Variables are `connection_state`, `current_page`, `page_count`, `page_position`
-(e.g. `3 / 12`), `current_pdf`, `current_title` (the file name without `.pdf`)
-and `current_session`. The module uses WebSocket messages as the source of
-truth; the page count is known once a viewer has opened the PDF.
-
-The preset library includes display-only buttons for the live page position,
-currently loaded PDF, and active session, alongside navigation buttons that dim
-on the first and last page and session change controls.
+MIT, see [LICENSE](LICENSE).

@@ -1,24 +1,31 @@
 {
-  "$schema": "../node_modules/@companion-module/base/assets/manifest.schema.json",
-  "type": "connection",
-  "id": "pdflive",
-  "name": "PDF Live",
-  "shortname": "PDF Live",
-  "description": "Control shared PDF navigation and files in PDF Live",
-  "version": "1.0.0",
-  "license": "MIT",
-  "repository": "https://gitlab.com/bl-production/pdf-live.git",
-  "bugs": "https://gitlab.com/bl-production/pdf-live/-/issues",
-  "maintainers": [{ "name": "PDF Live maintainers" }],
-  "runtime": {
-    "type": "node22",
-    "api": "nodejs-ipc",
-    "apiVersion": "0.0.0",
-    "entrypoint": "../dist/main.js",
-    "permissions": { "filesystem": true }
-  },
-  "legacyIds": [],
-  "manufacturer": "PDF Live",
-  "products": ["PDF Live"],
-  "keywords": ["pdf", "presentation", "viewer"]
+	"$schema": "../node_modules/@companion-module/base/assets/manifest.schema.json",
+	"type": "connection",
+	"id": "blproduction-pdflive",
+	"name": "BL Production: PDF Live",
+	"shortname": "PDF Live",
+	"description": "Turn pages, load and upload PDFs and show the page in PDF Live, a synced PDF viewer for iPads",
+	"version": "0.0.0",
+	"license": "MIT",
+	"repository": "git+https://github.com/bitfocus/companion-module-blproduction-pdflive.git",
+	"bugs": "https://github.com/bitfocus/companion-module-blproduction-pdflive/issues",
+	"maintainers": [
+		{
+			"name": "Benedikt Lampert",
+			"email": "pdflive@bl-production.de"
+		}
+	],
+	"runtime": {
+		"type": "node22",
+		"api": "nodejs-ipc",
+		"apiVersion": "0.0.0",
+		"entrypoint": "../dist/main.js",
+		"permissions": {
+			"filesystem": true
+		}
+	},
+	"legacyIds": ["pdflive"],
+	"manufacturer": "BL Production",
+	"products": ["PDF Live"],
+	"keywords": ["pdf", "sheet music", "score", "page turner", "ipad", "viewer"]
 }

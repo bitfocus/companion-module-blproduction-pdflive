@@ -1,0 +1,37 @@
+name: Node CI
+
+on:
+  push:
+    branches:
+      - '**'
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+*'
+  pull_request:
+
+jobs:
+  check:
+    name: Build, lint and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Use Node.js 22.x
+        # Matches the node22 runtime in companion/manifest.json
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22.x
+      - name: Prepare Environment
+        run: corepack enable
+      - name: Prepare module
+        run: yarn install
+        env:
+          CI: true
+      - name: Build and check types
+        run: yarn build
+      - name: Run lint
+        run: yarn lint
+      - name: Run tests
+        run: yarn test
