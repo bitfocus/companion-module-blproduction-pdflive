@@ -85,7 +85,7 @@ export function updatePresets(self: ModuleInstance): void {
 			type: 'simple',
 			name: 'Current page',
 			style: {
-				text: 'Page\n$(pdflive:page_position)',
+				text: `Page\n$(${self.label}:page_position)`,
 				size: 'auto',
 				color: 0xffffff,
 				bgcolor: 0x34495e,
@@ -98,7 +98,7 @@ export function updatePresets(self: ModuleInstance): void {
 			type: 'simple',
 			name: 'Current PDF',
 			style: {
-				text: '$(pdflive:current_title)',
+				text: `$(${self.label}:current_title)`,
 				size: 'auto',
 				color: 0xffffff,
 				bgcolor: 0x34495e,
@@ -111,7 +111,7 @@ export function updatePresets(self: ModuleInstance): void {
 			type: 'simple',
 			name: 'Current session',
 			style: {
-				text: 'Session\n$(pdflive:current_session)',
+				text: `Session\n$(${self.label}:current_session)`,
 				size: 'auto',
 				color: 0xffffff,
 				bgcolor: 0x34495e,

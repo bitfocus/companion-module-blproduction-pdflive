@@ -73,6 +73,8 @@ export class ModuleInstance extends InstanceBase<ModuleSchema> {
 		this.currentSessionName = this.currentSession
 		this.state = { page: null, file: null, maxPage: null }
 		this.destroyed = false
+		// Presets name the connection label in their variables, which may have changed
+		updatePresets(this)
 		this.startConnection()
 	}
 
