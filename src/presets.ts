@@ -76,7 +76,7 @@ export function updatePresets(self: ModuleInstance): void {
 		},
 		first: {
 			type: 'simple',
-			name: 'Go to page',
+			name: 'First page',
 			style: { text: '1', size: 'auto', color: 0xffffff, bgcolor: 0x315b70, show_topbar: false },
 			steps: [{ down: [{ actionId: 'go_to_page', options: { page: 1 } }], up: [] }],
 			feedbacks: [],

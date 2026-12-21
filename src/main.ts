@@ -125,7 +125,7 @@ export class ModuleInstance extends InstanceBase<ModuleSchema> {
 		return isLastPage(this.state)
 	}
 
-	async changeSession(sessionName: string): Promise<void> {
+	async changeSession(sessionName: string, signal?: AbortSignal): Promise<void> {
 		const requestedName = sessionName.trim()
 		if (!requestedName) {
 			this.log('warn', 'Session name cannot be empty')
@@ -133,7 +133,11 @@ export class ModuleInstance extends InstanceBase<ModuleSchema> {
 		}
 
 		try {
-			const sessionsResponse = await this.fetchWithLifecycle(getApiUrl(this.getRuntimeConfig(), '/sessions'))
+			const sessionsResponse = await this.fetchWithLifecycle(
+				getApiUrl(this.getRuntimeConfig(), '/sessions'),
+				{},
+				{ signal },
+			)
 			if (!sessionsResponse.ok) throw new Error(`HTTP ${sessionsResponse.status}`)
 			const result: unknown = await sessionsResponse.json()
 			if (!Array.isArray(result)) throw new Error('Unexpected response from /sessions')
@@ -158,43 +162,54 @@ export class ModuleInstance extends InstanceBase<ModuleSchema> {
 			this.updateVariables()
 			this.startConnection()
 		} catch (error) {
+			if (signal?.aborted) return
 			this.log('error', `Could not change PDF Live session: ${errorMessage(error)}`)
 		}
 	}
 
-	async sendApiRequest(action: 'next_page' | 'previous_page' | 'go_to_page', page?: number): Promise<void> {
+	async sendApiRequest(
+		action: 'next_page' | 'previous_page' | 'go_to_page',
+		page?: number,
+		signal?: AbortSignal,
+	): Promise<void> {
 		if (action === 'next_page' && !canAdvancePage(this.state.page, this.state.maxPage)) {
 			return
 		}
 
 		try {
 			const request = getActionRequest(this.getRuntimeConfig(), action, { page })
-			const response = await this.fetchWithLifecycle(request.url, { method: request.method })
+			const response = await this.fetchWithLifecycle(request.url, { method: request.method }, { signal })
 			if (!response.ok) throw new Error(describeErrorResponse(response.status, await response.text()))
 		} catch (error) {
+			if (signal?.aborted) return
 			this.log('error', `PDF Live request failed: ${errorMessage(error)}`)
 		}
 	}
 
-	async sendFileRequest(action: 'load' | 'delete', file: string): Promise<void> {
+	async sendFileRequest(action: 'load' | 'delete', file: string, signal?: AbortSignal): Promise<void> {
 		try {
 			const config = this.getRuntimeConfig()
 			const request = getActionRequest(config, action === 'load' ? 'load_pdf' : 'delete_pdf', { file })
-			const response = await this.fetchWithLifecycle(request.url, {
-				method: request.method,
-				headers: getRequestHeaders(config),
-			})
+			const response = await this.fetchWithLifecycle(
+				request.url,
+				{
+					method: request.method,
+					headers: getRequestHeaders(config),
+				},
+				{ signal },
+			)
 			if (!response.ok) throw new Error(describeErrorResponse(response.status, await response.text()))
-			if (action === 'delete') await this.refreshFiles()
+			if (action === 'delete') await this.refreshFiles(signal)
 		} catch (error) {
+			if (signal?.aborted) return
 			this.log('error', `PDF Live ${action} request failed: ${errorMessage(error)}`)
 		}
 	}
 
-	async refreshFiles(): Promise<void> {
+	async refreshFiles(signal?: AbortSignal): Promise<void> {
 		try {
 			const request = getActionRequest(this.getRuntimeConfig(), 'refresh_files')
-			const response = await this.fetchWithLifecycle(request.url, { method: request.method })
+			const response = await this.fetchWithLifecycle(request.url, { method: request.method }, { signal })
 			if (!response.ok) throw new Error(`HTTP ${response.status}`)
 			const result: unknown = await response.json()
 			if (!Array.isArray(result) || result.some((file) => typeof file !== 'string')) {
@@ -203,11 +218,12 @@ export class ModuleInstance extends InstanceBase<ModuleSchema> {
 			this.files = result.filter((file: string) => file.toLowerCase().endsWith('.pdf')).sort()
 			updateActions(this)
 		} catch (error) {
+			if (signal?.aborted) return
 			this.log('error', `Could not refresh the PDF list: ${errorMessage(error)}`)
 		}
 	}
 
-	async uploadPdf(filePath: string, replace = false): Promise<void> {
+	async uploadPdf(filePath: string, replace = false, signal?: AbortSignal): Promise<void> {
 		try {
 			const localPath = filePath.trim()
 			if (!localPath || path.extname(localPath).toLowerCase() !== '.pdf') {
@@ -218,14 +234,20 @@ export class ModuleInstance extends InstanceBase<ModuleSchema> {
 			form.append('pdf', file, path.basename(localPath))
 			const config = this.getRuntimeConfig()
 			const request = getActionRequest(config, 'upload_pdf', { replace })
-			const response = await this.fetchWithLifecycle(request.url, {
-				method: request.method,
-				headers: getRequestHeaders(config),
-				body: form,
-			})
+			const response = await this.fetchWithLifecycle(
+				request.url,
+				{
+					method: request.method,
+					headers: getRequestHeaders(config),
+					body: form,
+				},
+				// Large PDFs over Wi-Fi take a while
+				{ signal, timeoutMs: UPLOAD_TIMEOUT_MS },
+			)
 			if (!response.ok) throw new Error(describeErrorResponse(response.status, await response.text()))
 			await this.refreshFiles()
 		} catch (error) {
+			if (signal?.aborted) return
 			this.log('error', `PDF upload failed: ${errorMessage(error)}`)
 		}
 	}
@@ -234,6 +256,8 @@ export class ModuleInstance extends InstanceBase<ModuleSchema> {
 		const generation = ++this.generation
 		this.setConnected(false)
 		this.updateVariables()
+		// The state may have been reset by a session or settings change
+		this.checkFeedbacks('current_page', 'current_pdf', 'first_page', 'last_page')
 		updateActions(this)
 		// A missing address is a setting to fix, not a connection to retry
 		if (!hasValidServerAddress(this.getRuntimeConfig())) {
@@ -324,14 +348,24 @@ export class ModuleInstance extends InstanceBase<ModuleSchema> {
 		this.setConnected(false)
 	}
 
-	private async fetchWithLifecycle(input: URL, init?: RequestInit): Promise<Response> {
+	// Requests stop when the connection is stopped, after a timeout, or when
+	// the user cancels the action that started them (signal)
+	private async fetchWithLifecycle(
+		input: URL,
+		init: RequestInit = {},
+		{ signal, timeoutMs = REQUEST_TIMEOUT_MS }: { signal?: AbortSignal; timeoutMs?: number } = {},
+	): Promise<Response> {
 		const controller = new AbortController()
 		this.requestControllers.add(controller)
-		const timeout = setTimeout(() => controller.abort(), 15000)
+		const timeout = setTimeout(() => controller.abort(), timeoutMs)
+		const cancel = () => controller.abort()
+		signal?.addEventListener('abort', cancel, { once: true })
+		if (signal?.aborted) controller.abort()
 		try {
 			return await fetch(input, { ...init, signal: controller.signal })
 		} finally {
 			clearTimeout(timeout)
+			signal?.removeEventListener('abort', cancel)
 			this.requestControllers.delete(controller)
 		}
 	}
@@ -359,6 +393,9 @@ export class ModuleInstance extends InstanceBase<ModuleSchema> {
 		return { ...this.config, session: this.currentSession, adminPin: this.secrets.adminPin }
 	}
 }
+
+const REQUEST_TIMEOUT_MS = 15000
+const UPLOAD_TIMEOUT_MS = 120000
 
 function errorMessage(error: unknown): string {
 	return error instanceof Error ? error.message : String(error)

@@ -6,7 +6,7 @@ a PDF viewer that keeps several iPads and browsers on the same page. See
 
 ## Development
 
-Requirements: Node.js 22 (the module runs on Companion's `node22` runtime) and
+Requirements: Node.js 26 (the module runs on Companion's `node26` runtime) and
 Yarn 4 through Corepack.
 
 ```sh
