@@ -9,6 +9,7 @@ import {
 	describeErrorResponse,
 	formatPagePosition,
 	getRequestHeaders,
+	hasValidServerAddress,
 	isFirstPage,
 	isLastPage,
 	isPositiveInteger,
@@ -23,6 +24,14 @@ test('builds root HTTP and WebSocket URLs from configuration', () => {
 	assert.equal(getWebSocketUrl({ ...config, protocol: 'https' }).href, 'wss://localhost:3000/?session=default')
 	assert.equal(getApiUrl({ ...config, session: 'Second screen' }, '/next').searchParams.get('session'), 'Second screen')
 	assert.equal(getWebSocketUrl({ ...config, session: 'Second screen' }).searchParams.get('session'), 'Second screen')
+})
+
+test('treats an empty host or invalid port as a setting to fix', () => {
+	assert.equal(hasValidServerAddress(config), true)
+	assert.equal(hasValidServerAddress({ ...config, host: '' }), false)
+	assert.equal(hasValidServerAddress({ ...config, host: '   ' }), false)
+	assert.equal(hasValidServerAddress({ ...config, port: 0 }), false)
+	assert.equal(hasValidServerAddress({ ...config, port: Number.NaN }), false)
 })
 
 test('encodes PDF filenames as one URL path segment', () => {

@@ -105,6 +105,15 @@ export function getBaseUrl(config: ServerConfig): URL {
 	return new URL(`${config.protocol}://${formattedHost}:${config.port}`)
 }
 
+export function hasValidServerAddress(config: ServerConfig): boolean {
+	try {
+		getBaseUrl(config)
+		return true
+	} catch {
+		return false
+	}
+}
+
 export function getWebSocketUrl(config: ServerConfig): URL {
 	const url = getBaseUrl(config)
 	url.protocol = config.protocol === 'https' ? 'wss:' : 'ws:'

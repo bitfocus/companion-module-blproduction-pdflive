@@ -12,6 +12,7 @@ import {
 	canAdvancePage,
 	describeErrorResponse,
 	formatPagePosition,
+	hasValidServerAddress,
 	isFirstPage,
 	isLastPage,
 	isPositiveInteger,
@@ -20,6 +21,9 @@ import {
 } from './protocol.js'
 import { updatePresets } from './presets.js'
 import { updateVariableDefinitions } from './variables.js'
+import { UpgradeScripts } from './upgrades.js'
+
+export { UpgradeScripts }
 
 export type ModuleSchema = {
 	config: ModuleConfig
@@ -230,8 +234,13 @@ export class ModuleInstance extends InstanceBase<ModuleSchema> {
 		const generation = ++this.generation
 		this.setConnected(false)
 		this.updateVariables()
-		this.updateStatus(InstanceStatus.Connecting)
 		updateActions(this)
+		// A missing address is a setting to fix, not a connection to retry
+		if (!hasValidServerAddress(this.getRuntimeConfig())) {
+			this.updateStatus(InstanceStatus.BadConfig, 'Enter the PDF Live server host and port')
+			return
+		}
+		this.updateStatus(InstanceStatus.Connecting)
 		void this.refreshFiles()
 		this.openSocket(generation)
 	}
